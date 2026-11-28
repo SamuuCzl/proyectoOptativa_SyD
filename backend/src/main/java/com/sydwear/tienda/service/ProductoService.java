@@ -101,6 +101,10 @@ public class ProductoService {
     // Comprobamos que los datos introducidos sean correctos
     private void validar(ProductoCrearDto entrada, Long id) {
 
+        if (entrada == null) {
+            throw new peticionIncorrectaException("Faltan datos del producto");
+        }
+
         if (entrada.getSku() == null || entrada.getSku().isBlank()) {
             throw new peticionIncorrectaException("Introduce un SKU");
         }
@@ -116,7 +120,8 @@ public class ProductoService {
         }
 
         if (entrada.getStock() == null || entrada.getStock() < 0) {
-            throw new peticionIncorrectaException("El stock no puede ser negativo ni estar vacio");
+            throw new peticionIncorrectaException(
+                    "El stock no puede ser negativo ni estar vacio");
         }
 
         if (entrada.getCategoriaId() == null) {
@@ -201,7 +206,7 @@ public class ProductoService {
 
             Producto producto = new Producto(
                     datos.nuevoProducto(),
-                    entrada.getSku().trim(),
+                    entrada.getSku().trim().toUpperCase(Locale.ROOT),
                     entrada.getNombre().trim(),
                     entrada.getDescripcion(),
                     entrada.getPrecio(),
@@ -232,7 +237,7 @@ public class ProductoService {
 
             Categoria categoria = buscarCategoria(entrada.getCategoriaId());
 
-            producto.setSku(entrada.getSku().trim());
+            producto.setSku(entrada.getSku().trim().toUpperCase(Locale.ROOT));
             producto.setNombre(entrada.getNombre().trim());
             producto.setDescripcion(entrada.getDescripcion());
             producto.setPrecio(entrada.getPrecio());
@@ -278,7 +283,7 @@ public class ProductoService {
 
             Producto producto = buscar(id);
 
-            if (entrada.getCantidad() == null) {
+            if (entrada == null || entrada.getCantidad() == null) {
                 throw new peticionIncorrectaException("Introduce una cantidad");
             }
 
@@ -330,7 +335,8 @@ public class ProductoService {
 
             if (filtro.getPrecioMin().compareTo(filtro.getPrecioMax()) > 0) {
 
-                throw new peticionIncorrectaException("El precio minimo supera al maximo");
+                throw new peticionIncorrectaException(
+                        "El precio minimo supera al maximo");
             }
         }
 
@@ -366,13 +372,15 @@ public class ProductoService {
 
                 // Buscamos por categoria
                 if (filtro.getCategoriaId() != null &&
-                        !producto.getCategoria().getId().equals(filtro.getCategoriaId())) {
+                        !producto.getCategoria().getId().equals(
+                                filtro.getCategoriaId())) {
                     continue;
                 }
 
                 // Buscamos por nombre
                 if (filtro.getQ() != null &&
-                        !normalizar(producto.getNombre()).contains(normalizar(filtro.getQ()))) {
+                        !normalizar(producto.getNombre()).contains(
+                                normalizar(filtro.getQ()))) {
                     continue;
                 }
 
@@ -396,13 +404,15 @@ public class ProductoService {
 
                 // Buscamos por talla
                 if (filtro.getTalla() != null &&
-                        !normalizar(producto.getTalla()).equals(normalizar(filtro.getTalla()))) {
+                        !normalizar(producto.getTalla()).equals(
+                                normalizar(filtro.getTalla()))) {
                     continue;
                 }
 
                 // Buscamos por color
                 if (filtro.getColor() != null &&
-                        !normalizar(producto.getColor()).equals(normalizar(filtro.getColor()))) {
+                        !normalizar(producto.getColor()).equals(
+                                normalizar(filtro.getColor()))) {
                     continue;
                 }
 
@@ -529,5 +539,4 @@ public class ProductoService {
             return lista;
         }
     }
-
 }
