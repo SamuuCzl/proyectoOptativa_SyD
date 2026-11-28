@@ -1,4 +1,3 @@
-
 package com.sydwear.tienda.controller;
 
 import com.sydwear.tienda.dto.CarritoAgregarDto;
@@ -8,10 +7,12 @@ import com.sydwear.tienda.dto.LineaCarritoDto;
 
 import com.sydwear.tienda.model.Carrito;
 import com.sydwear.tienda.model.LineaCarrito;
+
 import com.sydwear.tienda.service.CarritoService;
+import com.sydwear.tienda.service.UsuarioActualService;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -24,17 +25,12 @@ import java.util.List;
 public class CarritoController {
 
     private final CarritoService servicio;
+    private final UsuarioActualService usuarioActualService;
 
-    public CarritoController(CarritoService servicio) {
+    public CarritoController(CarritoService servicio,
+                             UsuarioActualService usuarioActualService) {
         this.servicio = servicio;
-    }
-
-    // Cogemos el correo del usuario que ha iniciado sesion
-    private String emailUsuario() {
-
-        return SecurityContextHolder.getContext()
-                .getAuthentication()
-                .getName();
+        this.usuarioActualService = usuarioActualService;
     }
 
     // Preparamos todos los datos del carrito
@@ -84,17 +80,19 @@ public class CarritoController {
 
     // Mostramos nuestro carrito
     @GetMapping
-    public CarritoDto verCarrito() {
+    public ResponseEntity<CarritoDto> verCarrito() {
 
-        Carrito carrito = servicio.obtenerCarrito(emailUsuario());
+        Carrito carrito = servicio.obtenerCarrito(
+                usuarioActualService.emailUsuario()
+        );
 
-        return dto(carrito);
+        return ResponseEntity.ok(dto(carrito));
     }
 
     // Añadimos un producto al carrito
     @PostMapping("/lineas")
-    @ResponseStatus(HttpStatus.CREATED)
-    public CarritoDto agregar(@RequestBody CarritoAgregarDto datos) {
+    public ResponseEntity<CarritoDto> agregar(
+            @RequestBody CarritoAgregarDto datos) {
 
         if (datos == null || datos.getProductoId() == null) {
             throw new ResponseStatusException(
@@ -102,17 +100,17 @@ public class CarritoController {
         }
 
         Carrito carrito = servicio.agregar(
-                emailUsuario(),
+                usuarioActualService.emailUsuario(),
                 datos.getProductoId(),
                 datos.getCantidad()
         );
 
-        return dto(carrito);
+        return ResponseEntity.status(HttpStatus.CREATED).body(dto(carrito));
     }
 
     // Cambiamos la cantidad de un producto
     @PutMapping("/lineas/{id}")
-    public CarritoDto modificar(
+    public ResponseEntity<CarritoDto> modificar(
             @PathVariable Long id,
             @RequestBody CarritoCantidadDto datos) {
 
@@ -122,29 +120,33 @@ public class CarritoController {
         }
 
         Carrito carrito = servicio.modificar(
-                emailUsuario(),
+                usuarioActualService.emailUsuario(),
                 id,
                 datos.getCantidad()
         );
 
-        return dto(carrito);
+        return ResponseEntity.ok(dto(carrito));
     }
 
     // Quitamos un producto del carrito
     @DeleteMapping("/lineas/{id}")
-    public CarritoDto eliminar(@PathVariable Long id) {
+    public ResponseEntity<CarritoDto> eliminar(@PathVariable Long id) {
 
-        Carrito carrito = servicio.eliminar(emailUsuario(), id);
+        Carrito carrito = servicio.eliminar(
+                usuarioActualService.emailUsuario(), id
+        );
 
-        return dto(carrito);
+        return ResponseEntity.ok(dto(carrito));
     }
 
     // Vaciamos el carrito completo
     @DeleteMapping
-    public CarritoDto vaciar() {
+    public ResponseEntity<CarritoDto> vaciar() {
 
-        Carrito carrito = servicio.vaciar(emailUsuario());
+        Carrito carrito = servicio.vaciar(
+                usuarioActualService.emailUsuario()
+        );
 
-        return dto(carrito);
+        return ResponseEntity.ok(dto(carrito));
     }
 }
