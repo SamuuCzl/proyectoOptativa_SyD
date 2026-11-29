@@ -1,4 +1,3 @@
-
 package com.sydwear.tienda.service;
 
 import com.sydwear.tienda.model.Carrito;
@@ -14,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,8 +27,7 @@ public class PedidoService {
     private final List<Pedido> pedidos = new ArrayList<>();
     private long siguientePedido = 1;
 
-    public PedidoService(CatalogoDatosService datos,
-                         CarritoService carritoService) {
+    public PedidoService(CatalogoDatosService datos, CarritoService carritoService) {
         this.datos = datos;
         this.carritoService = carritoService;
     }
@@ -42,8 +41,7 @@ public class PedidoService {
             }
         }
 
-        throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Usuario no encontrado");
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado");
     }
 
     // Buscamos un pedido por su id
@@ -189,6 +187,24 @@ public class PedidoService {
         return resultado;
     }
 
+    // Filtramos los pedidos del usuario por su estado
+    public List<Pedido> misPedidos(String email, EstadoPedido estado) {
+
+        List<Pedido> resultado = new ArrayList<>();
+
+        for (Pedido pedido : pedidos) {
+
+            if (pedido.getUsuario().getEmail().equalsIgnoreCase(email)) {
+
+                if (estado == null || pedido.getEstado() == estado) {
+                    resultado.add(pedido);
+                }
+            }
+        }
+
+        return resultado;
+    }
+
     // Consultamos uno de nuestros pedidos
     public Pedido miPedido(String email, Long id) {
 
@@ -215,6 +231,43 @@ public class PedidoService {
     // Devolvemos todos los pedidos al administrador
     public List<Pedido> listar() {
         return pedidos;
+    }
+
+    // Filtramos los pedidos para el administrador
+    public List<Pedido> listar(EstadoPedido estado, LocalDate desde,
+                               LocalDate hasta, String email) {
+
+        List<Pedido> resultado = new ArrayList<>();
+
+        for (Pedido pedido : pedidos) {
+
+            // Comprobamos el estado
+            if (estado != null && pedido.getEstado() != estado) {
+                continue;
+            }
+
+            // Comprobamos la fecha inicial
+            if (desde != null &&
+                    pedido.getFecha().toLocalDate().isBefore(desde)) {
+                continue;
+            }
+
+            // Comprobamos la fecha final
+            if (hasta != null &&
+                    pedido.getFecha().toLocalDate().isAfter(hasta)) {
+                continue;
+            }
+
+            // Comprobamos el correo del usuario
+            if (email != null && !email.isBlank() &&
+                    !pedido.getUsuario().getEmail().equalsIgnoreCase(email)) {
+                continue;
+            }
+
+            resultado.add(pedido);
+        }
+
+        return resultado;
     }
 
     // Buscamos cualquier pedido para administracion

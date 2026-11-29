@@ -1,19 +1,23 @@
-
 package com.sydwear.tienda.controller;
 
 import com.sydwear.tienda.dto.EstadoPedidoDto;
 import com.sydwear.tienda.dto.LineaPedidoDto;
 import com.sydwear.tienda.dto.PedidoDto;
 
+import com.sydwear.tienda.model.EstadoPedido;
 import com.sydwear.tienda.model.LineaPedido;
 import com.sydwear.tienda.model.Pedido;
-import com.sydwear.tienda.service.PedidoService;
 
+import com.sydwear.tienda.service.PedidoService;
+import com.sydwear.tienda.service.UsuarioActualService;
+
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,17 +25,12 @@ import java.util.List;
 public class PedidoController {
 
     private final PedidoService servicio;
+    private final UsuarioActualService usuarioActualService;
 
-    public PedidoController(PedidoService servicio) {
+    public PedidoController(PedidoService servicio,
+                            UsuarioActualService usuarioActualService) {
         this.servicio = servicio;
-    }
-
-    // Cogemos el correo del usuario que ha iniciado sesion
-    private String emailUsuario() {
-
-        return SecurityContextHolder.getContext()
-                .getAuthentication()
-                .getName();
+        this.usuarioActualService = usuarioActualService;
     }
 
     // Preparamos los datos del pedido para devolverlos
@@ -77,50 +76,69 @@ public class PedidoController {
 
     // Creamos un pedido con los productos del carrito
     @PostMapping("/api/pedidos")
-    @ResponseStatus(HttpStatus.CREATED)
-    public PedidoDto crear() {
+    public ResponseEntity<PedidoDto> crear() {
 
-        return dto(servicio.crear(emailUsuario()));
+        Pedido pedido = servicio.crear(usuarioActualService.emailUsuario());
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(dto(pedido));
     }
 
-    // Consultamos nuestros pedidos
+    // Consultamos nuestros pedidos y podemos filtrar por estado
     @GetMapping("/api/pedidos")
-    public List<PedidoDto> misPedidos() {
+    public ResponseEntity<List<PedidoDto>> misPedidos(
+            @RequestParam(required = false) EstadoPedido estado) {
 
-        return listaDto(servicio.misPedidos(emailUsuario()));
+        List<Pedido> pedidos = servicio.misPedidos(
+                usuarioActualService.emailUsuario(), estado
+        );
+
+        return ResponseEntity.ok(listaDto(pedidos));
     }
 
     // Consultamos uno de nuestros pedidos
     @GetMapping("/api/pedidos/{id}")
-    public PedidoDto miPedido(@PathVariable Long id) {
+    public ResponseEntity<PedidoDto> miPedido(@PathVariable Long id) {
 
-        return dto(servicio.miPedido(emailUsuario(), id));
+        return ResponseEntity.ok(
+                dto(servicio.miPedido(usuarioActualService.emailUsuario(), id))
+        );
     }
 
     // Cancelamos uno de nuestros pedidos
     @PutMapping("/api/pedidos/{id}/cancelar")
-    public PedidoDto cancelarMiPedido(@PathVariable Long id) {
+    public ResponseEntity<PedidoDto> cancelarMiPedido(@PathVariable Long id) {
 
-        return dto(servicio.cancelarMiPedido(emailUsuario(), id));
+        return ResponseEntity.ok(
+                dto(servicio.cancelarMiPedido(
+                        usuarioActualService.emailUsuario(), id))
+        );
     }
 
-    // El administrador consulta todos los pedidos
+    // El administrador consulta los pedidos y puede filtrarlos
     @GetMapping("/api/admin/pedidos")
-    public List<PedidoDto> listarAdmin() {
+    public ResponseEntity<List<PedidoDto>> listarAdmin(
+            @RequestParam(required = false) EstadoPedido estado,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(required = false) String email) {
 
-        return listaDto(servicio.listar());
+        List<Pedido> pedidos = servicio.listar(estado, desde, hasta, email);
+
+        return ResponseEntity.ok(listaDto(pedidos));
     }
 
     // El administrador consulta un pedido
     @GetMapping("/api/admin/pedidos/{id}")
-    public PedidoDto detalleAdmin(@PathVariable Long id) {
+    public ResponseEntity<PedidoDto> detalleAdmin(@PathVariable Long id) {
 
-        return dto(servicio.detalleAdmin(id));
+        return ResponseEntity.ok(dto(servicio.detalleAdmin(id)));
     }
 
     // El administrador cambia el estado de un pedido
     @PutMapping("/api/admin/pedidos/{id}/estado")
-    public PedidoDto cambiarEstado(
+    public ResponseEntity<PedidoDto> cambiarEstado(
             @PathVariable Long id,
             @RequestBody EstadoPedidoDto datos) {
 
@@ -129,9 +147,8 @@ public class PedidoController {
                     HttpStatus.BAD_REQUEST, "Falta el estado");
         }
 
-        return dto(servicio.cambiarEstado(
-                id,
-                datos.getEstado()
-        ));
+        Pedido pedido = servicio.cambiarEstado(id, datos.getEstado());
+
+        return ResponseEntity.ok(dto(pedido));
     }
 }

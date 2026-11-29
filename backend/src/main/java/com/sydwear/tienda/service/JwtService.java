@@ -1,8 +1,8 @@
-
 package com.sydwear.tienda.service;
 
 import com.sydwear.tienda.model.Usuario;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.stereotype.Service;
 
@@ -12,8 +12,20 @@ import java.util.Date;
 @Service
 public class JwtService {
 
-    // Creamos una clave para firmar nuestros tokens
-    private final SecretKey clave = Jwts.SIG.HS256.key().build();
+    private final SecretKey clave;
+
+    // Cogemos la clave JWT de las variables de entorno
+    public JwtService() {
+
+        String secreto = System.getenv("SYD_JWT_SECRET");
+
+        if (secreto == null || secreto.isBlank()) {
+            throw new IllegalStateException(
+                    "Falta configurar SYD_JWT_SECRET");
+        }
+
+        clave = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secreto));
+    }
 
     // Creamos un token para el usuario que inicia sesion
     public String generarToken(Usuario usuario) {
