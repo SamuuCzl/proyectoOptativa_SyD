@@ -48,7 +48,8 @@ Versión 1 con las funcionalidades principales implementadas.
 Los datos se almacenan en memoria, por lo que se reinician
 cada vez que se vuelve a ejecutar la aplicación.
 
-Pendiente de integración y revisión final antes de la entrega.## Estado del proyecto
+Las funcionalidades principales están integradas en develop.
+Pendiente de las pruebas finales y la preparación de la entrega.
 
 ## Documentación técnica
 
@@ -101,6 +102,32 @@ Variables de entorno necesarias:
 - SYD_JWT_SECRET: clave secreta en Base64 para firmar los tokens JWT.
 
 La clave JWT debe tener al menos 256 bits.
+
+
+Para configurar las variables en IntelliJ IDEA:
+
+1. Abrir Run > Edit Configurations.
+2. Seleccionar TiendaApplication.
+3. Buscar Environment variables.
+4. Añadir SYD_ADMIN_PASSWORD con una contraseña de administrador.
+5. Añadir SYD_JWT_SECRET con una clave aleatoria en Base64.
+6. Guardar la configuración y ejecutar la aplicación.
+
+Para generar una clave JWT desde Windows PowerShell:
+
+```powershell
+$bytes = New-Object byte[] 32
+$generador = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$generador.GetBytes($bytes)
+[Convert]::ToBase64String($bytes)
+```
+
+Cada persona puede generar su propia clave para ejecutar el proyecto.
+
+También se incluye el archivo
+`backend/src/main/resources/application-example.properties`
+como referencia de configuración.
+
 
 No guardamos estas contraseñas ni claves en el repositorio.
 
