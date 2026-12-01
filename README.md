@@ -48,8 +48,11 @@ Versión 1 con las funcionalidades principales implementadas.
 Los datos se almacenan en memoria, por lo que se reinician
 cada vez que se vuelve a ejecutar la aplicación.
 
-Las funcionalidades principales están integradas en develop.
-Pendiente de las pruebas finales y la preparación de la entrega.
+Las funcionalidades principales están implementadas y se han
+realizado pruebas de los endpoints con Postman.
+
+La colección de pruebas y sus evidencias se incluyen
+en la documentación del proyecto.
 
 ## Documentación técnica
 
@@ -185,6 +188,67 @@ También comprobamos diferentes códigos HTTP:
 
 La colección de Postman se incluye en el proyecto
 como parte de las evidencias de la versión 1.
+
+## Pruebas de la API con Postman
+
+Para comprobar el funcionamiento de la API hemos preparado una colección de Postman con 47 peticiones, organizadas en seis carpetas: autenticación, categorías, productos, usuarios, carrito y pedidos.
+
+La colección se encuentra en:
+
+`postman/SyD_Wear_Version_1.postman_collection.json`
+
+### 1. Preparar el proyecto
+
+Antes de realizar las pruebas, hay que arrancar el backend de Spring Boot desde IntelliJ IDEA.
+
+Es necesario tener configuradas las variables de entorno `SYD_ADMIN_PASSWORD` y `SYD_JWT_SECRET`, siguiendo las instrucciones de configuración del proyecto.
+
+La API se ejecuta en `http://localhost:8080`.
+
+### 2. Importar la colección
+
+1. Abrir Postman.
+2. Pulsar **Import**.
+3. Seleccionar el archivo JSON de la carpeta `postman`.
+4. Comprobar que aparece la colección **SyD Wear - Version 1**.
+
+### 3. Configurar las variables
+
+Dentro de la colección, abrir la pestaña **Variables**.
+
+- `baseUrl`: `http://localhost:8080`
+- `passwordPrueba`: contraseña elegida para registrar y utilizar un cliente de pruebas.
+- `tokenCliente`: se genera automáticamente al iniciar sesión como cliente.
+- `tokenAdmin`: se genera automáticamente al iniciar sesión como administrador.
+
+No se incluyen contraseñas ni tokens reales en el archivo exportado.
+
+### 4. Iniciar sesión
+
+**Cliente:**
+
+1. Ejecutar la petición **Registrar Usuario** con el correo `samu@correo.com` y la contraseña definida en `passwordPrueba`.
+2. Ejecutar **Iniciar sesión** con ese mismo correo y contraseña.
+3. Si la respuesta es `200 OK`, el script de Postman guarda automáticamente el JWT en `tokenCliente`.
+
+**Administrador:**
+
+1. Abrir la petición **Iniciar sesión**.
+2. Cambiar el correo por `admin@sydwear.local`.
+3. En el Body de la petición, introducir la contraseña configurada en SYD_ADMIN_PASSWORD. No guardar esa contraseña en el repositorio ni sustituir permanentemente passwordPrueba por ella.
+4. Ejecutar la petición. El script guarda automáticamente el JWT en `tokenAdmin`.
+
+Para las pruebas posteriores, las peticiones utilizan el token correspondiente al cliente o al administrador.
+
+### 5. Realizar las pruebas
+
+Las peticiones permiten comprobar las principales funcionalidades de la API, así como las validaciones y los errores HTTP.
+
+Algunos ejemplos necesitan que previamente se hayan creado productos, usuarios o pedidos. Los identificadores utilizados en las URL son ejemplos de las pruebas realizadas y pueden variar.
+
+Los datos se almacenan en memoria, por lo que se reinician al volver a arrancar el backend.
+
+Las capturas de las pruebas realizadas están disponibles en `docs/capturas/postman/`.
 
 ### Documentación adicional
 
