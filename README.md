@@ -149,7 +149,18 @@ Existen dos roles:
 - CLIENTE: puede consultar su perfil, gestionar su carrito y realizar pedidos.
 - ADMIN: puede administrar categorías, productos, usuarios y pedidos.
 
-Las rutas públicas permiten consultar el catálogo sin iniciar sesión.
+En esta primera versión, las únicas rutas públicas de la API son las utilizadas para registrarse e iniciar sesión:
+
+- `POST /api/auth/registro`
+- `POST /api/auth/login`
+
+La configuración también permite el acceso a `/error` para gestionar las respuestas de error.
+
+El resto de las rutas requieren autenticación mediante un token JWT válido, incluyendo las consultas del catálogo de productos y categorías.
+
+Las rutas administrativas que comienzan por `/api/admin/` requieren, además, el rol `ADMIN`.
+
+Por tanto, los usuarios con rol `CLIENTE` pueden consultar el catálogo, gestionar su perfil, utilizar el carrito y realizar pedidos, mientras que los administradores disponen de permisos adicionales para gestionar los recursos de la tienda.
 
 ### Funcionamiento de la tienda
 

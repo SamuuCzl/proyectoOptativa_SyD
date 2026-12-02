@@ -11,9 +11,11 @@
 
 En SyD Wear hemos utilizado Spring Security para controlar el acceso a nuestra API REST.
 
-La aplicación permite que cualquier persona consulte los productos y categorías, pero exige autenticación para gestionar el carrito, los pedidos y el perfil de usuario.
+En SyD Wear hemos configurado la autenticación para que los usuarios puedan registrarse e iniciar sesión sin disponer previamente de un token JWT.
 
-También hemos diferenciado dos roles: CLIENTE y ADMIN. Los administradores pueden realizar operaciones de gestión que los clientes no tienen permitidas.
+El resto de las operaciones requieren autenticación, incluyendo las consultas de productos y categorías, la gestión del carrito, los pedidos y el perfil de usuario.
+
+Además, hemos diferenciado los roles CLIENTE y ADMIN para impedir que los clientes realicen operaciones administrativas.
 
 ## 2. Configuración de seguridad y permisos
 
@@ -21,12 +23,15 @@ La clase `SeguridadConfig.java` establece qué rutas son públicas y cuáles est
 
 Hemos configurado las siguientes reglas:
 
-- `/api/auth/**`: permite registrarse e iniciar sesión sin estar autenticado.
-- `/api/admin/**`: requiere tener el rol ADMIN.
-- Las peticiones GET del catálogo de productos y categorías son públicas.
-- El resto de peticiones requieren autenticación.
+- `POST /api/auth/registro`: permite registrar nuevos usuarios sin estar autenticado.
+- `POST /api/auth/login`: permite iniciar sesión sin disponer de un token JWT.
+- `/error`: permite gestionar las respuestas de error.
+- `/api/admin/**`: requiere autenticación y el rol ADMIN.
+- El resto de las rutas, incluyendo las consultas del catálogo, requieren autenticación mediante JWT.
 
-Con estas reglas evitamos que un cliente pueda realizar operaciones reservadas a un administrador.
+Estas reglas se han implementado mediante `authorizeHttpRequests()`, utilizando `permitAll()`, `hasRole("ADMIN")` y `authenticated()`.
+
+De esta manera, los usuarios autenticados pueden consultar los productos y categorías, mientras que las operaciones administrativas quedan reservadas a los usuarios con el rol ADMIN.
 
 ### Evidencia 1. Rutas públicas y protegidas
 

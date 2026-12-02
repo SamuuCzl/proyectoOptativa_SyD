@@ -13,6 +13,8 @@ import java.util.Locale;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -354,123 +356,94 @@ public class ProductoService {
         }
     }
 
-    // Buscamos los productos que cumplen los filtros
+    // Buscamos los productos que cumplen los filtros utilizando Streams
     public List<ProductoResumenDto> listar(ProductoFiltroDto filtro) {
 
         synchronized (datos) {
 
             validarFiltros(filtro);
 
-            List<Producto> productosEncontrados = new ArrayList<>();
+            // Elegimos el orden de los productos
+            Comparator<Producto> comparador =
+                    ordenar(filtro.getOrden(), filtro.getDireccion());
 
-            for (Producto producto : datos.getProductos()) {
+            return datos.getProductos().stream()
 
-                // No mostramos los productos retirados
-                if (!producto.getActivo()) {
-                    continue;
-                }
+                    // No mostramos los productos retirados
+                    .filter(producto -> producto.getActivo())
 
-                // Buscamos por categoria
-                if (filtro.getCategoriaId() != null &&
-                        !producto.getCategoria().getId().equals(
-                                filtro.getCategoriaId())) {
-                    continue;
-                }
+                    // Buscamos por categoria
+                    .filter(producto -> filtro.getCategoriaId() == null ||
+                            producto.getCategoria().getId().equals(
+                                    filtro.getCategoriaId()))
 
-                // Buscamos por nombre
-                if (filtro.getQ() != null &&
-                        !normalizar(producto.getNombre()).contains(
-                                normalizar(filtro.getQ()))) {
-                    continue;
-                }
+                    // Buscamos por nombre
+                    .filter(producto -> filtro.getQ() == null ||
+                            normalizar(producto.getNombre()).contains(
+                                    normalizar(filtro.getQ())))
 
-                // Comprobamos el precio minimo
-                if (filtro.getPrecioMin() != null &&
-                        producto.getPrecio().compareTo(filtro.getPrecioMin()) < 0) {
-                    continue;
-                }
+                    // Comprobamos el precio minimo
+                    .filter(producto -> filtro.getPrecioMin() == null ||
+                            producto.getPrecio().compareTo(
+                                    filtro.getPrecioMin()) >= 0)
 
-                // Comprobamos el precio maximo
-                if (filtro.getPrecioMax() != null &&
-                        producto.getPrecio().compareTo(filtro.getPrecioMax()) > 0) {
-                    continue;
-                }
+                    // Comprobamos el precio maximo
+                    .filter(producto -> filtro.getPrecioMax() == null ||
+                            producto.getPrecio().compareTo(
+                                    filtro.getPrecioMax()) <= 0)
 
-                // Comprobamos si tiene stock
-                if (Boolean.TRUE.equals(filtro.getSoloDisponibles()) &&
-                        producto.getStock() == 0) {
-                    continue;
-                }
+                    // Comprobamos si tiene stock
+                    .filter(producto ->
+                            !Boolean.TRUE.equals(filtro.getSoloDisponibles()) ||
+                                    producto.getStock() > 0)
 
-                // Buscamos por talla
-                if (filtro.getTalla() != null &&
-                        !normalizar(producto.getTalla()).equals(
-                                normalizar(filtro.getTalla()))) {
-                    continue;
-                }
+                    // Buscamos por talla
+                    .filter(producto -> filtro.getTalla() == null ||
+                            normalizar(producto.getTalla()).equals(
+                                    normalizar(filtro.getTalla())))
 
-                // Buscamos por color
-                if (filtro.getColor() != null &&
-                        !normalizar(producto.getColor()).equals(
-                                normalizar(filtro.getColor()))) {
-                    continue;
-                }
+                    // Buscamos por color
+                    .filter(producto -> filtro.getColor() == null ||
+                            normalizar(producto.getColor()).equals(
+                                    normalizar(filtro.getColor())))
 
-                productosEncontrados.add(producto);
-            }
-
-            // Ordenamos los productos encontrados
-            ordenar(productosEncontrados, filtro.getOrden(), filtro.getDireccion());
-
-            List<ProductoResumenDto> lista = new ArrayList<>();
-
-            for (Producto producto : productosEncontrados) {
-                lista.add(resumen(producto));
-            }
-
-            return lista;
+                    // Ordenamos y convertimos los resultados a DTO
+                    .sorted(comparador)
+                    .map(this::resumen)
+                    .collect(Collectors.toList());
         }
     }
 
     // Ordenamos los productos segun lo que haya elegido el usuario
-    private void ordenar(List<Producto> productos, String orden, String direccion) {
+    private Comparator<Producto> ordenar(String orden, String direccion) {
 
-        for (int i = 0; i < productos.size(); i++) {
+        Comparator<Producto> comparador;
 
-            for (int j = i + 1; j < productos.size(); j++) {
+        switch (orden) {
 
-                Producto primero = productos.get(i);
-                Producto segundo = productos.get(j);
+            case "NOMBRE":
+                comparador = Comparator.comparing(
+                        producto -> normalizar(producto.getNombre()));
+                break;
 
-                int resultado = 0;
+            case "PRECIO":
+                comparador = Comparator.comparing(Producto::getPrecio);
+                break;
 
-                switch (orden) {
+            case "NOVEDAD":
+                comparador = Comparator.comparing(Producto::getFechaAlta);
+                break;
 
-                    case "NOMBRE":
-                        resultado = normalizar(primero.getNombre())
-                                .compareTo(normalizar(segundo.getNombre()));
-                        break;
-
-                    case "PRECIO":
-                        resultado = primero.getPrecio()
-                                .compareTo(segundo.getPrecio());
-                        break;
-
-                    case "NOVEDAD":
-                        resultado = primero.getFechaAlta()
-                                .compareTo(segundo.getFechaAlta());
-                        break;
-                }
-
-                // Cambiamos el orden de los productos si es necesario
-                if ((direccion.equals("ASC") && resultado > 0) ||
-                        (direccion.equals("DESC") && resultado < 0)) {
-
-                    productos.set(i, segundo);
-                    productos.set(j, primero);
-                }
-            }
+            default:
+                throw new peticionIncorrectaException("Orden incorrecto");
         }
+
+        // Invertimos el orden si el usuario elige descendente
+        if ("DESC".equals(direccion)) {
+            comparador = comparador.reversed();
+        }
+
+        return comparador;
     }
 
     // Mostramos los productos de una categoria
