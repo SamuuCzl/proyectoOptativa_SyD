@@ -1,4 +1,3 @@
-
 # Contrato API SyD Wear V1
 
 URL base: http://localhost:8080
@@ -20,19 +19,22 @@ Tenemos dos roles:
 - ADMIN: puede gestionar productos, categorías, usuarios
   y pedidos de toda la tienda.
 
+
 Las rutas públicas son:
 
 - POST /api/auth/registro
 - POST /api/auth/login
-- GET /api/categorias
-- GET /api/categorias/{id}
-- GET /api/categorias/{id}/productos
-- GET /api/productos
-- GET /api/productos/{id}
-- GET /api/productos/destacados
-- GET /api/productos/sku/{sku}
 
-El resto de peticiones necesitan un token JWT.
+También se permite el acceso a /error para gestionar las respuestas de error.
+
+El resto de peticiones necesitan un token JWT, incluidas las consultas de categorías y productos.
+
+Para acceder a una ruta protegida utilizamos:
+
+Authorization: Bearer TOKEN
+
+Las rutas /api/admin solo permiten el acceso a usuarios con rol ADMIN.
+
 
 Para acceder a una ruta protegida utilizamos:
 
@@ -47,8 +49,8 @@ a usuarios con rol ADMIN.
 
 | Método | Ruta | Acceso | Entrada | Salida | HTTP |
 |---|---|---|---|---|---|
-| GET | /api/categorias | Público | - | Lista de CategoriaDto | 200 |
-| GET | /api/categorias/{id} | Público | - | CategoriaDto | 200, 404 |
+| GET | /api/categorias | Autenticado | - | Lista de CategoriaDto | 200 |
+| GET | /api/categorias/{id} | Autenticado | - | CategoriaDto | 200, 404 |
 | GET | /api/admin/categorias | ADMIN | - | Lista de CategoriaDto | 200 |
 | POST | /api/admin/categorias | ADMIN | CategoriaCrearDto | CategoriaDto | 201, 400, 409 |
 | PUT | /api/admin/categorias/{id} | ADMIN | CategoriaCrearDto | CategoriaDto | 200, 400, 404, 409 |
@@ -58,11 +60,11 @@ a usuarios con rol ADMIN.
 
 | Método | Ruta | Acceso | Entrada | Salida | HTTP |
 |---|---|---|---|---|---|
-| GET | /api/productos | Público | Filtros por URL | Lista de ProductoResumenDto | 200, 400 |
-| GET | /api/productos/{id} | Público | - | ProductoDetalleDto | 200, 404 |
-| GET | /api/productos/destacados | Público | - | Lista de ProductoResumenDto | 200 |
-| GET | /api/productos/sku/{sku} | Público | - | ProductoDetalleDto | 200, 404 |
-| GET | /api/categorias/{id}/productos | Público | - | Lista de ProductoResumenDto | 200, 404 |
+| GET | /api/productos | Autenticado | Filtros por URL | Lista de ProductoResumenDto | 200, 400 |
+| GET | /api/productos/{id} | Autenticado | - | ProductoDetalleDto | 200, 404 |
+| GET | /api/productos/destacados | Autenticado | - | Lista de ProductoResumenDto | 200 |
+| GET | /api/productos/sku/{sku} | Autenticado | - | ProductoDetalleDto | 200, 404 |
+| GET | /api/categorias/{id}/productos | Autenticado | - | Lista de ProductoResumenDto | 200, 404 |
 | GET | /api/admin/productos | ADMIN | - | Lista de ProductoDetalleDto | 200 |
 | POST | /api/admin/productos | ADMIN | ProductoCrearDto | ProductoDetalleDto | 201, 400, 409 |
 | PUT | /api/admin/productos/{id} | ADMIN | ProductoCrearDto | ProductoDetalleDto | 200, 400, 404, 409 |
@@ -73,14 +75,14 @@ a usuarios con rol ADMIN.
 
 ### Usuarios y autenticación
 
-| Método | Ruta | Acceso | Entrada | Salida | HTTP |
-|---|---|---|---|---|---|
+| Método | Ruta | Acceso | Entrada  | Salida | HTTP |
+|---|---|---|----------|---|---|
 | POST | /api/auth/registro | Público | RegistroDto | TokenDto | 201, 400, 409 |
 | POST | /api/auth/login | Público | LoginDto | TokenDto | 200, 401 |
-| GET | /api/usuarios/me | Autenticado | - | UsuarioDto | 200 |
+| GET | /api/usuarios/me | Autenticado | -        | UsuarioDto | 200 |
 | PUT | /api/usuarios/me | Autenticado | PerfilDto | UsuarioDto | 200, 400 |
-| GET | /api/admin/usuarios | ADMIN | - | Lista de UsuarioDto | 200 |
-| PUT | /api/admin/usuarios/{id}/rol | ADMIN | RolDto | UsuarioDto | 200, 400, 404, 409 |
+| GET | /api/admin/usuarios | ADMIN | -        | Lista de UsuarioDto | 200 |
+| PUT | /api/admin/usuarios/{id}/rol | ADMIN | RolDto   | UsuarioDto | 200, 400, 404, 409 |
 
 ### Carrito
 
