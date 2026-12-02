@@ -11,6 +11,7 @@ import java.util.List;
 import java.time.LocalDateTime;
 import java.math.BigDecimal;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
@@ -25,7 +26,8 @@ public class CatalogoDatosService {
     private long siguienteProducto = 13;
     private long siguienteUsuario = 1;
 
-    public CatalogoDatosService() {
+    public CatalogoDatosService(
+            @Value("${tienda.admins}") String emailAdmin) {
 
         // Creamos las tres categorias de nuestra tienda
         categorias.add(new Categoria(1L, "Camisetas", "Ropa de manga corta"));
@@ -105,7 +107,7 @@ public class CatalogoDatosService {
 
             Usuario administrador = new Usuario(
                     nuevoUsuario(),
-                    "admin@sydwear.local",
+                    emailAdmin,
                     "Administrador",
                     "",
                     Rol.ADMIN,

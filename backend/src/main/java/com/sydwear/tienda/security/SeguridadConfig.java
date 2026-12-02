@@ -1,4 +1,3 @@
-
 package com.sydwear.tienda.security;
 
 import com.sydwear.tienda.service.CatalogoDatosService;
@@ -40,18 +39,13 @@ public class SeguridadConfig {
                 .requestMatchers("/error").permitAll()
 
                 // Registro y login publicos
-                .requestMatchers("/api/auth/**").permitAll()
+                .requestMatchers(HttpMethod.POST,
+                        "/api/auth/registro",
+                        "/api/auth/login"
+                ).permitAll()
 
                 // Solo los administradores pueden acceder
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
-
-                // Cualquier persona puede consultar el catalogo
-                .requestMatchers(HttpMethod.GET,
-                        "/api/productos",
-                        "/api/productos/**",
-                        "/api/categorias",
-                        "/api/categorias/**"
-                ).permitAll()
 
                 // El resto necesita iniciar sesion
                 .anyRequest().authenticated()

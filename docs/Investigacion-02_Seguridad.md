@@ -312,3 +312,201 @@ El proceso completo de autenticación de nuestra API funciona así:
 
 De esta forma separamos la comprobación de las credenciales, la generación de tokens y la autorización de las operaciones.
 
+
+## 10. Pruebas de seguridad con Postman
+
+Para comprobar que la autenticación y la autorización funcionan correctamente en SyD Wear, hemos realizado diferentes peticiones utilizando Postman.
+
+Hemos utilizado la colección de peticiones de la versión 1 de nuestro proyecto.
+
+### 10.1. Inicio de sesión correcto
+
+Primero hemos registrado un usuario de prueba mediante el endpoint `POST /api/auth/registro`, obteniendo una respuesta HTTP 201.
+
+Después hemos realizado una petición POST a `/api/auth/login`, utilizando el correo electrónico y la contraseña del usuario registrado.
+
+Al introducir las credenciales correctas, la API devuelve un código HTTP 200 y genera un token JWT.
+
+Este token permite al cliente identificarse cuando realiza peticiones a las rutas protegidas.
+
+### Evidencia 17. Inicio de sesión correcto
+
+En esta captura mostramos cómo la API permite iniciar sesión correctamente utilizando las credenciales del usuario registrado.
+
+![Inicio de sesión correcto](capturas/investigacion_02/17_login_correcto_200.png)
+
+
+### 10.2. Acceso sin token de autenticación
+
+Para comprobar que las rutas protegidas requieren autenticación, hemos realizado una petición GET al endpoint `/api/usuarios/me` sin enviar ningún token JWT.
+
+En Postman hemos seleccionado la opción `No Auth` para realizar la petición sin autenticación.
+
+La API devuelve un código HTTP 401 Unauthorized, impidiendo que un usuario sin autenticar pueda acceder a los datos del perfil.
+
+De esta forma comprobamos que Spring Security protege correctamente esta ruta.
+
+### Evidencia 18. Acceso sin autenticación
+
+En esta captura mostramos cómo la API rechaza una petición a una ruta protegida cuando no se proporciona un token JWT.
+
+![Acceso sin autenticación](capturas/investigacion_02/18_sin_token_401.png)
+
+
+### 10.3. Acceso sin permisos de administrador
+
+Para comprobar que los permisos de los usuarios funcionan correctamente, hemos realizado una petición GET al endpoint `/api/admin/productos` utilizando el token JWT de un usuario con el rol CLIENTE.
+
+En Postman hemos seleccionado la opción `Bearer Token` y utilizado la variable `tokenCliente`.
+
+Aunque el usuario está autenticado correctamente, no dispone del rol ADMIN necesario para acceder a esta ruta.
+
+La API devuelve un código HTTP 403 Forbidden junto al mensaje "Acceso prohibido".
+
+De esta forma comprobamos que un cliente no puede acceder a las operaciones reservadas para los administradores.
+
+### Evidencia 19. Acceso denegado por falta de permisos
+
+En esta captura mostramos cómo la API rechaza una petición realizada por un cliente a una ruta reservada para administradores.
+
+![Acceso denegado por falta de permisos](capturas/investigacion_02/19_cliente_sin_permisos_403.png)
+
+### 10.4. Resumen de los resultados
+
+| Prueba realizada | Resultado esperado | Resultado obtenido |
+| --- | --- | --- |
+| Registro de usuario | 201 Created | 201 Created |
+| Inicio de sesión correcto | 200 OK | 200 OK |
+| Acceso sin token | 401 Unauthorized | 401 Unauthorized |
+| Acceso de cliente a una ruta de administrador | 403 Forbidden | 403 Forbidden |
+
+Todas las pruebas realizadas han devuelto los códigos HTTP esperados.
+
+Con estas comprobaciones hemos demostrado que el registro, el inicio de sesión y las restricciones de acceso de las rutas probadas funcionan correctamente.
+
+
+## 11. Comparación de alternativas de autenticación
+
+Antes de elegir el sistema de autenticación para SyD Wear, hemos considerado las tres alternativas propuestas para el proyecto: Spring Security, Firebase Authentication y Supabase Auth.
+
+### 11.1. Spring Security
+
+Spring Security es un framework de seguridad que se integra con Spring Boot y permite controlar la autenticación y los permisos de los usuarios.
+
+En nuestro proyecto lo hemos utilizado junto con la biblioteca JJWT para generar y validar tokens JWT, y BCrypt para proteger las contraseñas.
+
+Ventajas:
+
+- Integración directa con Spring Boot.
+- Control de los permisos y las rutas protegidas.
+- Posibilidad de gestionar nuestros propios usuarios y roles.
+- No necesitamos contratar ni configurar un servicio externo de autenticación.
+
+Desventajas:
+
+- Requiere una mayor cantidad de código y configuración.
+- Debemos encargarnos de generar y validar los tokens.
+- Somos responsables de mantener correctamente la seguridad.
+
+### 11.2. Firebase Authentication
+
+Firebase Authentication es un servicio de Google que facilita el registro y el inicio de sesión de los usuarios.
+
+Permite utilizar diferentes métodos de autenticación, como correo electrónico y contraseña o cuentas de Google.
+
+Ventajas:
+
+- Facilita la implementación del registro y el inicio de sesión.
+- Permite utilizar diferentes proveedores de identidad.
+- El servicio gestiona gran parte del proceso de autenticación.
+
+Desventajas:
+
+- Requiere configurar un proyecto en Firebase.
+- En su modalidad habitual dependemos de un servicio externo.
+- Debemos integrar la comprobación de sus tokens y los permisos con nuestro backend.
+
+### 11.3. Supabase Auth
+
+Supabase Auth es un sistema de autenticación que permite gestionar usuarios y sesiones utilizando tokens JWT.
+
+Forma parte de la plataforma Supabase y permite utilizar diferentes métodos de inicio de sesión.
+
+Ventajas:
+
+- Facilita la gestión de usuarios y sesiones.
+- Utiliza tokens JWT.
+- Ofrece diferentes métodos de autenticación.
+- Puede integrarse con PostgreSQL.
+
+Desventajas:
+
+- Requiere configurar e integrar Supabase.
+- Añade una tecnología adicional a nuestro proyecto.
+- Debemos adaptar nuestro backend para comprobar la autenticación y los permisos.
+
+### 11.4. Tabla comparativa
+
+| Característica | Spring Security | Firebase Authentication | Supabase Auth |
+| --- | --- | --- | --- |
+| Integración directa con Spring Boot | Sí | Requiere integración | Requiere integración |
+| Autenticación mediante tokens | Sí, con nuestra implementación | Sí | Sí |
+| Gestión de usuarios | Propia | Gestionada por Firebase | Gestionada por Supabase Auth |
+| Control de roles | Configurado en nuestra API | Requiere configuración | Requiere configuración |
+| Servicio externo obligatorio | No | Habitualmente sí | No, admite alojamiento propio |
+| Configuración inicial | Mayor | Menor | Menor |
+| Control sobre la implementación | Alto | Parcial | Depende de la configuración |
+
+## 12. Justificación de nuestra elección
+
+Hemos elegido Spring Security junto con JWT porque nuestro backend está desarrollado con Spring Boot.
+
+Esta alternativa nos permite integrar la seguridad directamente en nuestra aplicación y mantener el control sobre los usuarios, las contraseñas y los permisos.
+
+También nos permite trabajar con los datos almacenados en memoria durante la versión 1, sin necesidad de configurar un servicio externo.
+
+Para nuestro proyecto consideramos importante comprender cómo funciona el proceso completo de autenticación, desde que un usuario introduce sus credenciales hasta que accede a una ruta protegida.
+
+Aunque Spring Security requiere más configuración, nos permite aprender cómo funcionan los filtros, los roles, los tokens JWT y la protección de contraseñas.
+
+Además, podremos conservar y adaptar esta implementación cuando incorporemos la base de datos en la versión 2.
+
+### 12.1. Dificultades y aspectos importantes de la implementación
+
+Durante la implementación hemos tenido que prestar especial atención a los siguientes aspectos:
+
+- Diferenciar las rutas públicas de las protegidas.
+- Configurar los permisos correspondientes a los roles CLIENTE y ADMIN.
+- Generar y validar correctamente los tokens JWT.
+- Proteger las contraseñas mediante BCrypt.
+- Mantener la clave secreta fuera del repositorio de GitHub.
+- Diferenciar los errores HTTP 401 y 403.
+
+Para comprobar el funcionamiento de la autenticación y los permisos hemos utilizado Postman.
+
+Las pruebas realizadas nos han permitido verificar que las rutas probadas responden correctamente dependiendo de la autenticación y los permisos del usuario.
+
+## 13. Conclusiones
+
+Con esta investigación hemos aprendido a incorporar un sistema de autenticación y autorización en una API REST desarrollada con Spring Boot.
+
+Hemos implementado Spring Security para controlar el acceso a las rutas de SyD Wear, JWT para identificar a los usuarios y BCrypt para proteger sus contraseñas.
+
+También hemos aprendido la diferencia entre autenticación y autorización.
+
+La autenticación permite comprobar quién es el usuario, mientras que la autorización permite determinar qué operaciones puede realizar.
+
+Mediante las pruebas realizadas en Postman hemos comprobado que un usuario puede registrarse e iniciar sesión correctamente, que las rutas protegidas rechazan las peticiones sin autenticación y que un cliente no puede acceder a la ruta de administrador que hemos probado.
+
+Consideramos que Spring Security es una alternativa adecuada para nuestro proyecto porque se integra directamente con Spring Boot y nos permite comprender y controlar el funcionamiento de la seguridad de nuestra API.
+
+## 14. Fuentes consultadas
+
+- [Documentación oficial de Spring Security](https://docs.spring.io/spring-security/reference/)
+- [Spring Security - Protección de contraseñas](https://docs.spring.io/spring-security/reference/features/authentication/password-storage.html)
+- [Repositorio oficial de JJWT](https://github.com/jwtk/jjwt)
+- [Documentación oficial de Firebase Authentication](https://firebase.google.com/docs/auth)
+- [Documentación oficial de Supabase Auth](https://supabase.com/docs/guides/auth)
+- [Supabase - JSON Web Tokens](https://supabase.com/docs/guides/auth/jwts)
+- [Enunciado general del proyecto](https://matmonsan.github.io/opt-daw/proyecto/enunciado_proyecto.html)
+- [Versión 1](https://matmonsan.github.io/opt-daw/proyecto/versiones/version_1.html)
