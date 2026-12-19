@@ -1,3 +1,4 @@
+
 package com.sydwear.tienda.service;
 
 import com.sydwear.tienda.model.Producto;
@@ -6,14 +7,15 @@ import com.sydwear.tienda.dto.*;
 import com.sydwear.tienda.exception.conflictoException;
 import com.sydwear.tienda.exception.noEncontradoException;
 import com.sydwear.tienda.exception.peticionIncorrectaException;
-
-import java.text.Normalizer;
-import java.util.Locale;
+import com.sydwear.tienda.repository.ProductoRepository;
+import com.sydwear.tienda.repository.CategoriaRepository;
 
 import org.springframework.stereotype.Service;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Locale;
 import java.util.stream.Collectors;
 import java.util.List;
 import java.math.BigDecimal;
@@ -22,10 +24,13 @@ import java.time.LocalDateTime;
 @Service
 public class ProductoService {
 
-    private final CatalogoDatosService datos;
+    private final ProductoRepository productoRepository;
+    private final CategoriaRepository categoriaRepository;
 
-    public ProductoService(CatalogoDatosService datos) {
-        this.datos = datos;
+    public ProductoService(ProductoRepository productoRepository,
+                           CategoriaRepository categoriaRepository) {
+        this.productoRepository = productoRepository;
+        this.categoriaRepository = categoriaRepository;
     }
 
     // Pasamos los datos del producto al DTO de resumen
@@ -77,30 +82,20 @@ public class ProductoService {
     // Buscamos el producto por su id
     private Producto buscar(Long id) {
 
-        for (Producto producto : datos.getProductos()) {
-
-            if (producto.getId().equals(id)) {
-                return producto;
-            }
-        }
-
-        throw new noEncontradoException("Producto no encontrado");
+        return productoRepository.findById(id)
+                .orElseThrow(() ->
+                        new noEncontradoException("Producto no encontrado"));
     }
 
-    // Buscamos la categoria a la que pertenece el producto
+    // Buscamos la categoria del producto
     private Categoria buscarCategoria(Long id) {
 
-        for (Categoria categoria : datos.getCategorias()) {
-
-            if (categoria.getId().equals(id)) {
-                return categoria;
-            }
-        }
-
-        throw new peticionIncorrectaException("La categoria no existe");
+        return categoriaRepository.findById(id)
+                .orElseThrow(() ->
+                        new peticionIncorrectaException("La categoria no existe"));
     }
 
-    // Comprobamos que los datos introducidos sean correctos
+    // Comprobamos los datos del producto
     private void validar(ProductoCrearDto entrada, Long id) {
 
         if (entrada == null) {
@@ -138,8 +133,8 @@ public class ProductoService {
             throw new peticionIncorrectaException("Introduce un color");
         }
 
-        // Comprobamos que no exista otro producto con el mismo SKU
-        for (Producto producto : datos.getProductos()) {
+        // Comprobamos que el SKU no este repetido
+        for (Producto producto : productoRepository.findAll()) {
 
             if (producto.getSku().equalsIgnoreCase(entrada.getSku().trim())
                     && !producto.getId().equals(id)) {
@@ -149,163 +144,147 @@ public class ProductoService {
         }
     }
 
-    // Mostramos un producto siempre que este activo
+    // Mostramos un producto activo
     public ProductoDetalleDto detalle(Long id) {
 
-        synchronized (datos) {
+        Producto producto = buscar(id);
 
-            Producto producto = buscar(id);
-
-            if (!producto.getActivo()) {
-                throw new noEncontradoException("Producto no encontrado");
-            }
-
-            return detalleDto(producto);
+        if (!producto.getActivo()) {
+            throw new noEncontradoException("Producto no encontrado");
         }
+
+        return detalleDto(producto);
     }
 
-    // Mostramos los productos destacados de nuestra tienda
+    // Mostramos los productos destacados
     public List<ProductoResumenDto> destacados() {
 
-        synchronized (datos) {
+        List<ProductoResumenDto> lista = new ArrayList<>();
 
-            List<ProductoResumenDto> lista = new ArrayList<>();
+        for (Producto producto : productoRepository.findAll()) {
 
-            for (Producto producto : datos.getProductos()) {
-
-                if (producto.getActivo() && producto.getDestacado()) {
-                    lista.add(resumen(producto));
-                }
+            if (producto.getActivo() && producto.getDestacado()) {
+                lista.add(resumen(producto));
             }
-
-            return lista;
         }
+
+        return lista;
     }
 
     // El administrador puede ver todos los productos
     public List<ProductoDetalleDto> listarAdmin() {
 
-        synchronized (datos) {
+        List<ProductoDetalleDto> lista = new ArrayList<>();
 
-            List<ProductoDetalleDto> lista = new ArrayList<>();
-
-            for (Producto producto : datos.getProductos()) {
-                lista.add(detalleDto(producto));
-            }
-
-            return lista;
+        for (Producto producto : productoRepository.findAll()) {
+            lista.add(detalleDto(producto));
         }
+
+        return lista;
     }
 
-    // Creamos un producto nuevo y lo añadimos a la lista
+    // Creamos un producto nuevo
     public ProductoDetalleDto crear(ProductoCrearDto entrada) {
 
-        synchronized (datos) {
+        validar(entrada, null);
 
-            validar(entrada, null);
+        Categoria categoria = buscarCategoria(entrada.getCategoriaId());
 
-            Categoria categoria = buscarCategoria(entrada.getCategoriaId());
+        Producto producto = new Producto(
+                null,
+                entrada.getSku().trim().toUpperCase(Locale.ROOT),
+                entrada.getNombre().trim(),
+                entrada.getDescripcion(),
+                entrada.getPrecio(),
+                entrada.getStock(),
+                entrada.getImagenUrl(),
+                true,
+                entrada.getDestacado(),
+                LocalDateTime.now(),
+                categoria,
+                entrada.getTalla().trim(),
+                entrada.getColor().trim()
+        );
 
-            Producto producto = new Producto(
-                    datos.nuevoProducto(),
-                    entrada.getSku().trim().toUpperCase(Locale.ROOT),
-                    entrada.getNombre().trim(),
-                    entrada.getDescripcion(),
-                    entrada.getPrecio(),
-                    entrada.getStock(),
-                    entrada.getImagenUrl(),
-                    true,
-                    entrada.getDestacado(),
-                    LocalDateTime.now(),
-                    categoria,
-                    entrada.getTalla().trim(),
-                    entrada.getColor().trim()
-            );
+        productoRepository.save(producto);
 
-            datos.getProductos().add(producto);
-
-            return detalleDto(producto);
-        }
+        return detalleDto(producto);
     }
 
-    // Buscamos el producto y modificamos sus datos
+    // Modificamos un producto existente
     public ProductoDetalleDto modificar(Long id, ProductoCrearDto entrada) {
 
-        synchronized (datos) {
+        Producto producto = buscar(id);
 
-            Producto producto = buscar(id);
+        validar(entrada, id);
 
-            validar(entrada, id);
+        Categoria categoria = buscarCategoria(entrada.getCategoriaId());
 
-            Categoria categoria = buscarCategoria(entrada.getCategoriaId());
+        producto.setSku(entrada.getSku().trim().toUpperCase(Locale.ROOT));
+        producto.setNombre(entrada.getNombre().trim());
+        producto.setDescripcion(entrada.getDescripcion());
+        producto.setPrecio(entrada.getPrecio());
+        producto.setStock(entrada.getStock());
+        producto.setImagenUrl(entrada.getImagenUrl());
+        producto.setDestacado(entrada.getDestacado());
+        producto.setCategoria(categoria);
+        producto.setTalla(entrada.getTalla().trim());
+        producto.setColor(entrada.getColor().trim());
 
-            producto.setSku(entrada.getSku().trim().toUpperCase(Locale.ROOT));
-            producto.setNombre(entrada.getNombre().trim());
-            producto.setDescripcion(entrada.getDescripcion());
-            producto.setPrecio(entrada.getPrecio());
-            producto.setStock(entrada.getStock());
-            producto.setImagenUrl(entrada.getImagenUrl());
-            producto.setDestacado(entrada.getDestacado());
-            producto.setCategoria(categoria);
-            producto.setTalla(entrada.getTalla().trim());
-            producto.setColor(entrada.getColor().trim());
+        productoRepository.save(producto);
 
-            return detalleDto(producto);
-        }
+        return detalleDto(producto);
     }
 
-    // Retiramos el producto sin eliminarlo de la lista
+    // Retiramos un producto sin borrarlo de MariaDB
     public void eliminar(Long id) {
 
-        synchronized (datos) {
+        Producto producto = buscar(id);
 
-            Producto producto = buscar(id);
+        producto.setActivo(false);
 
-            producto.setActivo(false);
-        }
+        productoRepository.save(producto);
     }
 
     // Volvemos a activar un producto retirado
     public ProductoDetalleDto reactivar(Long id) {
 
-        synchronized (datos) {
+        Producto producto = buscar(id);
 
-            Producto producto = buscar(id);
+        producto.setActivo(true);
 
-            producto.setActivo(true);
+        productoRepository.save(producto);
 
-            return detalleDto(producto);
-        }
+        return detalleDto(producto);
     }
 
-    // Aumentamos o disminuimos el stock del producto
+    // Aumentamos o disminuimos el stock
     public ProductoDetalleDto modificarStock(Long id, StockDto entrada) {
 
-        synchronized (datos) {
+        Producto producto = buscar(id);
 
-            Producto producto = buscar(id);
-
-            if (entrada == null || entrada.getCantidad() == null) {
-                throw new peticionIncorrectaException("Introduce una cantidad");
-            }
-
-            long nuevoStock = (long) producto.getStock() + entrada.getCantidad();
-
-            if (nuevoStock < 0) {
-                throw new conflictoException("No hay suficiente stock");
-            }
-
-            if (nuevoStock > Integer.MAX_VALUE) {
-                throw new conflictoException("Limite de stock superado");
-            }
-
-            producto.setStock((int) nuevoStock);
-
-            return detalleDto(producto);
+        if (entrada == null || entrada.getCantidad() == null) {
+            throw new peticionIncorrectaException("Introduce una cantidad");
         }
+
+        long nuevoStock = (long) producto.getStock() + entrada.getCantidad();
+
+        if (nuevoStock < 0) {
+            throw new conflictoException("No hay suficiente stock");
+        }
+
+        if (nuevoStock > Integer.MAX_VALUE) {
+            throw new conflictoException("Limite de stock superado");
+        }
+
+        producto.setStock((int) nuevoStock);
+
+        productoRepository.save(producto);
+
+        return detalleDto(producto);
     }
 
-    // Quitamos las tildes y pasamos el texto a minusculas
+    // Quitamos las tildes y pasamos a minusculas
     private String normalizar(String texto) {
 
         if (texto == null) {
@@ -318,7 +297,7 @@ public class ProductoService {
         return texto.toLowerCase(Locale.ROOT);
     }
 
-    // Comprobamos que los filtros introducidos sean correctos
+    // Comprobamos que los filtros sean correctos
     private void validarFiltros(ProductoFiltroDto filtro) {
 
         if (filtro.getPrecioMin() != null &&
@@ -356,65 +335,61 @@ public class ProductoService {
         }
     }
 
-    // Buscamos los productos que cumplen los filtros utilizando Streams
+    // Filtramos productos utilizando Streams
     public List<ProductoResumenDto> listar(ProductoFiltroDto filtro) {
 
-        synchronized (datos) {
+        validarFiltros(filtro);
 
-            validarFiltros(filtro);
+        Comparator<Producto> comparador =
+                ordenar(filtro.getOrden(), filtro.getDireccion());
 
-            // Elegimos el orden de los productos
-            Comparator<Producto> comparador =
-                    ordenar(filtro.getOrden(), filtro.getDireccion());
+        return productoRepository.findAll().stream()
 
-            return datos.getProductos().stream()
+                // No mostramos productos retirados
+                .filter(producto -> producto.getActivo())
 
-                    // No mostramos los productos retirados
-                    .filter(producto -> producto.getActivo())
+                // Filtramos por categoria
+                .filter(producto -> filtro.getCategoriaId() == null ||
+                        producto.getCategoria().getId().equals(
+                                filtro.getCategoriaId()))
 
-                    // Buscamos por categoria
-                    .filter(producto -> filtro.getCategoriaId() == null ||
-                            producto.getCategoria().getId().equals(
-                                    filtro.getCategoriaId()))
+                // Filtramos por nombre
+                .filter(producto -> filtro.getQ() == null ||
+                        normalizar(producto.getNombre()).contains(
+                                normalizar(filtro.getQ())))
 
-                    // Buscamos por nombre
-                    .filter(producto -> filtro.getQ() == null ||
-                            normalizar(producto.getNombre()).contains(
-                                    normalizar(filtro.getQ())))
+                // Precio minimo
+                .filter(producto -> filtro.getPrecioMin() == null ||
+                        producto.getPrecio().compareTo(
+                                filtro.getPrecioMin()) >= 0)
 
-                    // Comprobamos el precio minimo
-                    .filter(producto -> filtro.getPrecioMin() == null ||
-                            producto.getPrecio().compareTo(
-                                    filtro.getPrecioMin()) >= 0)
+                // Precio maximo
+                .filter(producto -> filtro.getPrecioMax() == null ||
+                        producto.getPrecio().compareTo(
+                                filtro.getPrecioMax()) <= 0)
 
-                    // Comprobamos el precio maximo
-                    .filter(producto -> filtro.getPrecioMax() == null ||
-                            producto.getPrecio().compareTo(
-                                    filtro.getPrecioMax()) <= 0)
+                // Productos disponibles
+                .filter(producto ->
+                        !Boolean.TRUE.equals(filtro.getSoloDisponibles()) ||
+                                producto.getStock() > 0)
 
-                    // Comprobamos si tiene stock
-                    .filter(producto ->
-                            !Boolean.TRUE.equals(filtro.getSoloDisponibles()) ||
-                                    producto.getStock() > 0)
+                // Filtramos por talla
+                .filter(producto -> filtro.getTalla() == null ||
+                        normalizar(producto.getTalla()).equals(
+                                normalizar(filtro.getTalla())))
 
-                    // Buscamos por talla
-                    .filter(producto -> filtro.getTalla() == null ||
-                            normalizar(producto.getTalla()).equals(
-                                    normalizar(filtro.getTalla())))
+                // Filtramos por color
+                .filter(producto -> filtro.getColor() == null ||
+                        normalizar(producto.getColor()).equals(
+                                normalizar(filtro.getColor())))
 
-                    // Buscamos por color
-                    .filter(producto -> filtro.getColor() == null ||
-                            normalizar(producto.getColor()).equals(
-                                    normalizar(filtro.getColor())))
-
-                    // Ordenamos y convertimos los resultados a DTO
-                    .sorted(comparador)
-                    .map(this::resumen)
-                    .collect(Collectors.toList());
-        }
+                // Ordenamos y convertimos a DTO
+                .sorted(comparador)
+                .map(this::resumen)
+                .collect(Collectors.toList());
     }
 
-    // Ordenamos los productos segun lo que haya elegido el usuario
+    // Ordenamos segun el criterio elegido
     private Comparator<Producto> ordenar(String orden, String direccion) {
 
         Comparator<Producto> comparador;
@@ -438,7 +413,6 @@ public class ProductoService {
                 throw new peticionIncorrectaException("Orden incorrecto");
         }
 
-        // Invertimos el orden si el usuario elige descendente
         if ("DESC".equals(direccion)) {
             comparador = comparador.reversed();
         }
@@ -449,67 +423,48 @@ public class ProductoService {
     // Mostramos los productos de una categoria
     public List<ProductoResumenDto> productosCategoria(Long id) {
 
-        synchronized (datos) {
-
-            boolean encontrada = false;
-
-            for (Categoria categoria : datos.getCategorias()) {
-
-                if (categoria.getId().equals(id)) {
-                    encontrada = true;
-                    break;
-                }
-            }
-
-            if (!encontrada) {
-                throw new noEncontradoException("Categoria no encontrada");
-            }
-
-            ProductoFiltroDto filtro = new ProductoFiltroDto();
-
-            filtro.setCategoriaId(id);
-
-            return listar(filtro);
+        if (!categoriaRepository.existsById(id)) {
+            throw new noEncontradoException("Categoria no encontrada");
         }
+
+        ProductoFiltroDto filtro = new ProductoFiltroDto();
+
+        filtro.setCategoriaId(id);
+
+        return listar(filtro);
     }
 
     // Buscamos un producto por su SKU
     public ProductoDetalleDto buscarSku(String sku) {
 
-        synchronized (datos) {
+        for (Producto producto : productoRepository.findAll()) {
 
-            for (Producto producto : datos.getProductos()) {
+            if (producto.getSku().equalsIgnoreCase(sku)
+                    && producto.getActivo()) {
 
-                if (producto.getSku().equalsIgnoreCase(sku) &&
-                        producto.getActivo()) {
-
-                    return detalleDto(producto);
-                }
+                return detalleDto(producto);
             }
-
-            throw new noEncontradoException("Producto no encontrado");
         }
+
+        throw new noEncontradoException("Producto no encontrado");
     }
 
-    // Mostramos los productos que tienen poco stock
+    // Mostramos productos con poco stock
     public List<ProductoResumenDto> stockBajo(int umbral) {
 
-        synchronized (datos) {
-
-            if (umbral < 0) {
-                throw new peticionIncorrectaException("Umbral incorrecto");
-            }
-
-            List<ProductoResumenDto> lista = new ArrayList<>();
-
-            for (Producto producto : datos.getProductos()) {
-
-                if (producto.getStock() < umbral) {
-                    lista.add(resumen(producto));
-                }
-            }
-
-            return lista;
+        if (umbral < 0) {
+            throw new peticionIncorrectaException("Umbral incorrecto");
         }
+
+        List<ProductoResumenDto> lista = new ArrayList<>();
+
+        for (Producto producto : productoRepository.findAll()) {
+
+            if (producto.getStock() < umbral) {
+                lista.add(resumen(producto));
+            }
+        }
+
+        return lista;
     }
 }
