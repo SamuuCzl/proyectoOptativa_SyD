@@ -343,10 +343,9 @@ public class ProductoService {
         Comparator<Producto> comparador =
                 ordenar(filtro.getOrden(), filtro.getDireccion());
 
-        return productoRepository.findAll().stream()
-
-                // No mostramos productos retirados
-                .filter(producto -> producto.getActivo())
+        return productoRepository
+                .buscarActivosPorCategoria(filtro.getCategoriaId())
+                .stream()
 
                 // Filtramos por categoria
                 .filter(producto -> filtro.getCategoriaId() == null ||
