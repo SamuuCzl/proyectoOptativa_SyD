@@ -1,8 +1,7 @@
-
 package com.sydwear.tienda.security;
 
 import com.sydwear.tienda.model.Usuario;
-import com.sydwear.tienda.service.CatalogoDatosService;
+import com.sydwear.tienda.repository.UsuarioRepository;
 import com.sydwear.tienda.service.JwtService;
 
 import io.jsonwebtoken.JwtException;
@@ -19,15 +18,18 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 
 public class JwtFiltro extends OncePerRequestFilter {
 
     private final JwtService jwtService;
-    private final CatalogoDatosService datos;
+    private final UsuarioRepository usuarioRepository;
 
-    public JwtFiltro(JwtService jwtService, CatalogoDatosService datos) {
+    public JwtFiltro(JwtService jwtService,
+                     UsuarioRepository usuarioRepository) {
+
         this.jwtService = jwtService;
-        this.datos = datos;
+        this.usuarioRepository = usuarioRepository;
     }
 
     @Override
@@ -39,7 +41,7 @@ public class JwtFiltro extends OncePerRequestFilter {
 
         String cabecera = request.getHeader("Authorization");
 
-        // Si no hay token, dejamos que Spring compruebe si hace falta
+        // Si no hay token, Spring comprueba si la ruta es publica
         if (cabecera == null || !cabecera.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
@@ -48,36 +50,37 @@ public class JwtFiltro extends OncePerRequestFilter {
         String token = cabecera.substring(7);
 
         try {
-            // Comprobamos el token y buscamos al usuario
+
             String email = jwtService.obtenerEmail(token);
 
-            for (Usuario usuario : datos.getUsuarios()) {
+            Optional<Usuario> resultado =
+                    usuarioRepository.findByEmailIgnoreCase(email);
 
-                if (usuario.getEmail().equalsIgnoreCase(email)) {
+            if (resultado.isEmpty()) {
+                response.sendError(401, "Usuario no encontrado");
+                return;
+            }
 
-                    String rol = "ROLE_" + usuario.getRol().name();
+            Usuario usuario = resultado.get();
 
-                    var permisos = List.of(
-                            new SimpleGrantedAuthority(rol)
+            String rol = "ROLE_" + usuario.getRol().name();
+
+            var permisos = List.of(
+                    new SimpleGrantedAuthority(rol)
+            );
+
+            var autenticacion =
+                    new UsernamePasswordAuthenticationToken(
+                            usuario.getEmail(),
+                            null,
+                            permisos
                     );
 
-                    var autenticacion =
-                            new UsernamePasswordAuthenticationToken(
-                                    usuario.getEmail(),
-                                    null,
-                                    permisos
-                            );
-
-                    SecurityContextHolder.getContext()
-                            .setAuthentication(autenticacion);
-
-                    break;
-                }
-            }
+            SecurityContextHolder.getContext()
+                    .setAuthentication(autenticacion);
 
         } catch (JwtException | IllegalArgumentException error) {
 
-            // Si el token es incorrecto o ha caducado
             response.sendError(401, "Token incorrecto o caducado");
             return;
         }

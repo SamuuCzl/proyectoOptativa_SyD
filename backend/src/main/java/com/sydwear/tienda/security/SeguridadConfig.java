@@ -1,6 +1,6 @@
 package com.sydwear.tienda.security;
 
-import com.sydwear.tienda.service.CatalogoDatosService;
+import com.sydwear.tienda.repository.UsuarioRepository;
 import com.sydwear.tienda.service.JwtService;
 
 import org.springframework.context.annotation.Bean;
@@ -18,9 +18,9 @@ public class SeguridadConfig {
     public SecurityFilterChain seguridad(
             HttpSecurity http,
             JwtService jwtService,
-            CatalogoDatosService datos) throws Exception {
+            UsuarioRepository usuarioRepository) throws Exception {
 
-        JwtFiltro filtro = new JwtFiltro(jwtService, datos);
+        JwtFiltro filtro = new JwtFiltro(jwtService, usuarioRepository);
 
         // Desactivamos CSRF porque usamos tokens JWT
         http.csrf(csrf -> csrf.disable());
