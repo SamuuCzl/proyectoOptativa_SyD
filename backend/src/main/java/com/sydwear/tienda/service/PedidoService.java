@@ -8,8 +8,13 @@ import com.sydwear.tienda.model.Pedido;
 import com.sydwear.tienda.model.Producto;
 import com.sydwear.tienda.model.Usuario;
 
+import com.sydwear.tienda.repository.PedidoRepository;
+import com.sydwear.tienda.repository.ProductoRepository;
+import com.sydwear.tienda.repository.UsuarioRepository;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -21,72 +26,58 @@ import java.util.List;
 @Service
 public class PedidoService {
 
-    private final CatalogoDatosService datos;
+    private final PedidoRepository pedidoRepository;
+    private final ProductoRepository productoRepository;
+    private final UsuarioRepository usuarioRepository;
     private final CarritoService carritoService;
 
-    private final List<Pedido> pedidos = new ArrayList<>();
-    private long siguientePedido = 1;
+    public PedidoService(PedidoRepository pedidoRepository,
+                         ProductoRepository productoRepository,
+                         UsuarioRepository usuarioRepository,
+                         CarritoService carritoService) {
 
-    public PedidoService(CatalogoDatosService datos, CarritoService carritoService) {
-        this.datos = datos;
+        this.pedidoRepository = pedidoRepository;
+        this.productoRepository = productoRepository;
+        this.usuarioRepository = usuarioRepository;
         this.carritoService = carritoService;
     }
 
-    // Buscamos el usuario que esta comprando
     private Usuario buscarUsuario(String email) {
-
-        for (Usuario usuario : datos.getUsuarios()) {
-            if (usuario.getEmail().equalsIgnoreCase(email)) {
-                return usuario;
-            }
-        }
-
-        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado");
+        return usuarioRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Usuario no encontrado"));
     }
 
-    // Buscamos un pedido por su id
     private Pedido buscarPedido(Long id) {
-
-        for (Pedido pedido : pedidos) {
-            if (pedido.getId().equals(id)) {
-                return pedido;
-            }
-        }
-
-        throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Pedido no encontrado");
+        return pedidoRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Pedido no encontrado"));
     }
 
-    // Creamos un pedido con los productos del carrito
+    @Transactional
     public Pedido crear(String email) {
 
         Usuario usuario = buscarUsuario(email);
         Carrito carrito = carritoService.obtenerCarrito(email);
 
-        // No dejamos comprar si el carrito esta vacio
         if (carrito.getLineas().isEmpty()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "El carrito esta vacio");
         }
 
-        // Comprobamos que tiene direccion de envio
         if (usuario.getDireccionEnvio() == null ||
                 usuario.getDireccionEnvio().isBlank()) {
-
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Falta la direccion de envio");
         }
 
-        // Revisamos si hay problemas con los productos
         List<String> avisos = carritoService.avisos(email);
 
         if (!avisos.isEmpty()) {
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    String.join(", ", avisos));
+                    HttpStatus.CONFLICT, String.join(", ", avisos));
         }
 
-        // Comprobamos todas las cantidades antes de comprar
         for (LineaCarrito linea : carrito.getLineas()) {
 
             if (linea.getCantidad() <= 0) {
@@ -94,32 +85,44 @@ public class PedidoService {
                         HttpStatus.BAD_REQUEST, "Cantidad incorrecta");
             }
 
-            if (!linea.getProducto().getActivo()) {
+            Producto producto = linea.getProducto();
+
+            if (!producto.getActivo()) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "Producto retirado: " +
-                                linea.getProducto().getNombre());
+                        "Producto retirado: " + producto.getNombre());
             }
 
-            if (linea.getCantidad() > linea.getProducto().getStock()) {
+            if (linea.getCantidad() > producto.getStock()) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "Stock insuficiente: " +
-                                linea.getProducto().getNombre());
+                        "Stock insuficiente: " + producto.getNombre());
             }
         }
 
-        List<LineaPedido> lineasPedido = new ArrayList<>();
+        BigDecimal subtotal = carritoService.total(email);
+        BigDecimal gastosEnvio = carritoService.gastosEnvio(email);
 
-        // Guardamos los productos con el precio del momento
+        Pedido pedido = new Pedido();
+        pedido.setUsuario(usuario);
+        pedido.setFecha(LocalDateTime.now());
+        pedido.setEstado(EstadoPedido.PENDIENTE);
+        pedido.setDireccionEnvio(usuario.getDireccionEnvio());
+        pedido.setSubtotal(subtotal);
+        pedido.setGastosEnvio(gastosEnvio);
+        pedido.setTotal(subtotal.add(gastosEnvio));
+
+        pedido = pedidoRepository.save(pedido);
+
+        pedido.setCodigo("PED-" + pedido.getId());
+
         for (LineaCarrito linea : carrito.getLineas()) {
 
             Producto producto = linea.getProducto();
             int cantidad = linea.getCantidad();
-
             BigDecimal precio = producto.getPrecio();
 
-            BigDecimal totalLinea = precio.multiply(
+            BigDecimal subtotalLinea = precio.multiply(
                     BigDecimal.valueOf(cantidad)
             );
 
@@ -128,58 +131,36 @@ public class PedidoService {
                     producto.getNombre(),
                     precio,
                     cantidad,
-                    totalLinea
+                    subtotalLinea
             );
 
-            lineasPedido.add(lineaPedido);
+            lineaPedido.setPedido(pedido);
+            pedido.getLineas().add(lineaPedido);
+
+            producto.setStock(producto.getStock() - cantidad);
+            productoRepository.save(producto);
         }
 
-        // Calculamos los importes igual que en el carrito
-        BigDecimal subtotal = carritoService.total(email);
-        BigDecimal gastosEnvio = carritoService.gastosEnvio(email);
-        BigDecimal total = subtotal.add(gastosEnvio);
+        pedido = pedidoRepository.save(pedido);
 
-        Long id = siguientePedido++;
-
-        Pedido pedido = new Pedido(
-                id,
-                "PED-" + id,
-                usuario,
-                LocalDateTime.now(),
-                EstadoPedido.PENDIENTE,
-                usuario.getDireccionEnvio(),
-                subtotal,
-                gastosEnvio,
-                total,
-                lineasPedido
-        );
-
-        // Descontamos las unidades compradas
-        for (LineaCarrito linea : carrito.getLineas()) {
-
-            Producto producto = linea.getProducto();
-
-            producto.setStock(
-                    producto.getStock() - linea.getCantidad()
-            );
-        }
-
-        pedidos.add(pedido);
-
-        // Vaciamos el carrito despues de comprar
         carritoService.vaciar(email);
 
         return pedido;
     }
 
-    // Mostramos los pedidos del usuario
+    @Transactional(readOnly = true)
     public List<Pedido> misPedidos(String email) {
+        return pedidoRepository.findByUsuarioEmailIgnoreCase(email);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Pedido> misPedidos(String email, EstadoPedido estado) {
 
         List<Pedido> resultado = new ArrayList<>();
 
-        for (Pedido pedido : pedidos) {
+        for (Pedido pedido : pedidoRepository.findByUsuarioEmailIgnoreCase(email)) {
 
-            if (pedido.getUsuario().getEmail().equalsIgnoreCase(email)) {
+            if (estado == null || pedido.getEstado() == estado) {
                 resultado.add(pedido);
             }
         }
@@ -187,25 +168,7 @@ public class PedidoService {
         return resultado;
     }
 
-    // Filtramos los pedidos del usuario por su estado
-    public List<Pedido> misPedidos(String email, EstadoPedido estado) {
-
-        List<Pedido> resultado = new ArrayList<>();
-
-        for (Pedido pedido : pedidos) {
-
-            if (pedido.getUsuario().getEmail().equalsIgnoreCase(email)) {
-
-                if (estado == null || pedido.getEstado() == estado) {
-                    resultado.add(pedido);
-                }
-            }
-        }
-
-        return resultado;
-    }
-
-    // Consultamos uno de nuestros pedidos
+    @Transactional(readOnly = true)
     public Pedido miPedido(String email, Long id) {
 
         Pedido pedido = buscarPedido(id);
@@ -218,47 +181,41 @@ public class PedidoService {
         return pedido;
     }
 
-    // El cliente cancela uno de sus pedidos
+    @Transactional
     public Pedido cancelarMiPedido(String email, Long id) {
 
-        // Primero comprobamos que el pedido es suyo
         Pedido pedido = miPedido(email, id);
 
-        // Utilizamos el mismo cambio de estado que el administrador
         return cambiarEstado(pedido.getId(), EstadoPedido.CANCELADO);
     }
 
-    // Devolvemos todos los pedidos al administrador
+    @Transactional(readOnly = true)
     public List<Pedido> listar() {
-        return pedidos;
+        return pedidoRepository.findAll();
     }
 
-    // Filtramos los pedidos para el administrador
+    @Transactional(readOnly = true)
     public List<Pedido> listar(EstadoPedido estado, LocalDate desde,
                                LocalDate hasta, String email) {
 
         List<Pedido> resultado = new ArrayList<>();
 
-        for (Pedido pedido : pedidos) {
+        for (Pedido pedido : pedidoRepository.findAll()) {
 
-            // Comprobamos el estado
             if (estado != null && pedido.getEstado() != estado) {
                 continue;
             }
 
-            // Comprobamos la fecha inicial
             if (desde != null &&
                     pedido.getFecha().toLocalDate().isBefore(desde)) {
                 continue;
             }
 
-            // Comprobamos la fecha final
             if (hasta != null &&
                     pedido.getFecha().toLocalDate().isAfter(hasta)) {
                 continue;
             }
 
-            // Comprobamos el correo del usuario
             if (email != null && !email.isBlank() &&
                     !pedido.getUsuario().getEmail().equalsIgnoreCase(email)) {
                 continue;
@@ -270,25 +227,22 @@ public class PedidoService {
         return resultado;
     }
 
-    // Buscamos cualquier pedido para administracion
+    @Transactional(readOnly = true)
     public Pedido detalleAdmin(Long id) {
         return buscarPedido(id);
     }
 
-    // Cambiamos el estado de un pedido
+    @Transactional
     public Pedido cambiarEstado(Long id, EstadoPedido nuevoEstado) {
 
         Pedido pedido = buscarPedido(id);
 
         if (nuevoEstado == null ||
                 !pedido.getEstado().puedeCambiarA(nuevoEstado)) {
-
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Cambio de estado no permitido");
+                    HttpStatus.CONFLICT, "Cambio de estado no permitido");
         }
 
-        // Si cancelamos, devolvemos el stock al catalogo
         if (nuevoEstado == EstadoPedido.CANCELADO) {
 
             for (LineaPedido linea : pedido.getLineas()) {
@@ -298,11 +252,13 @@ public class PedidoService {
                 producto.setStock(
                         producto.getStock() + linea.getCantidad()
                 );
+
+                productoRepository.save(producto);
             }
         }
 
         pedido.setEstado(nuevoEstado);
 
-        return pedido;
+        return pedidoRepository.save(pedido);
     }
 }

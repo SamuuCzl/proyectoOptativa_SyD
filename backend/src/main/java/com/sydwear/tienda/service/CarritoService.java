@@ -1,14 +1,17 @@
-
 package com.sydwear.tienda.service;
 
 import com.sydwear.tienda.model.Carrito;
 import com.sydwear.tienda.model.LineaCarrito;
 import com.sydwear.tienda.model.Producto;
 import com.sydwear.tienda.model.Usuario;
+import com.sydwear.tienda.repository.CarritoRepository;
+import com.sydwear.tienda.repository.ProductoRepository;
+import com.sydwear.tienda.repository.UsuarioRepository;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -18,8 +21,9 @@ import java.util.List;
 @Service
 public class CarritoService {
 
-    private final CatalogoDatosService datos;
-    private final List<Carrito> carritos = new ArrayList<>();
+    private final CarritoRepository carritoRepository;
+    private final ProductoRepository productoRepository;
+    private final UsuarioRepository usuarioRepository;
 
     @Value("${tienda.envio.coste:4.99}")
     private BigDecimal costeEnvio;
@@ -30,54 +34,40 @@ public class CarritoService {
     @Value("${tienda.carrito.max-unidades-por-producto:10}")
     private int maxUnidades;
 
-    public CarritoService(CatalogoDatosService datos) {
-        this.datos = datos;
+    public CarritoService(CarritoRepository carritoRepository,
+                          ProductoRepository productoRepository,
+                          UsuarioRepository usuarioRepository) {
+
+        this.carritoRepository = carritoRepository;
+        this.productoRepository = productoRepository;
+        this.usuarioRepository = usuarioRepository;
     }
 
-    // Buscamos al usuario por su correo
     private Usuario buscarUsuario(String email) {
 
-        for (Usuario usuario : datos.getUsuarios()) {
-            if (usuario.getEmail().equalsIgnoreCase(email)) {
-                return usuario;
-            }
-        }
-
-        throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Usuario no encontrado");
+        return usuarioRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Usuario no encontrado"));
     }
 
-    // Buscamos un producto por su id
     private Producto buscarProducto(Long id) {
 
-        for (Producto producto : datos.getProductos()) {
-            if (producto.getId().equals(id)) {
-                return producto;
-            }
-        }
-
-        throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Producto no encontrado");
+        return productoRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Producto no encontrado"));
     }
 
-    // Buscamos el carrito del usuario o creamos uno nuevo
+    @Transactional
     public Carrito obtenerCarrito(String email) {
 
         Usuario usuario = buscarUsuario(email);
 
-        for (Carrito carrito : carritos) {
-            if (carrito.getUsuario().getId().equals(usuario.getId())) {
-                return carrito;
-            }
-        }
-
-        Carrito carrito = new Carrito(usuario, new ArrayList<>());
-        carritos.add(carrito);
-
-        return carrito;
+        return carritoRepository.findByUsuarioId(usuario.getId())
+                .orElseGet(() -> carritoRepository.save(
+                        new Carrito(usuario, new ArrayList<>())
+                ));
     }
 
-    // Comprobamos la cantidad y el estado del producto
     private void comprobarProducto(Producto producto, int cantidad) {
 
         if (cantidad <= 0) {
@@ -102,18 +92,17 @@ public class CarritoService {
         }
     }
 
-    // Añadimos un producto al carrito
+    @Transactional
     public Carrito agregar(String email, Long idProducto, int cantidad) {
-
-        Producto producto = buscarProducto(idProducto);
-        Carrito carrito = obtenerCarrito(email);
 
         if (cantidad <= 0) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Cantidad incorrecta");
         }
 
-        // Si ya existe, sumamos la cantidad
+        Producto producto = buscarProducto(idProducto);
+        Carrito carrito = obtenerCarrito(email);
+
         for (LineaCarrito linea : carrito.getLineas()) {
 
             if (linea.getProducto().getId().equals(idProducto)) {
@@ -123,18 +112,22 @@ public class CarritoService {
                 comprobarProducto(producto, nuevaCantidad);
 
                 linea.setCantidad(nuevaCantidad);
-                return carrito;
+
+                return carritoRepository.save(carrito);
             }
         }
 
         comprobarProducto(producto, cantidad);
 
-        carrito.getLineas().add(new LineaCarrito(producto, cantidad));
+        LineaCarrito nuevaLinea = new LineaCarrito(producto, cantidad);
+        nuevaLinea.setCarrito(carrito);
 
-        return carrito;
+        carrito.getLineas().add(nuevaLinea);
+
+        return carritoRepository.save(carrito);
     }
 
-    // Cambiamos la cantidad de un producto
+    @Transactional
     public Carrito modificar(String email, Long idProducto, int cantidad) {
 
         Carrito carrito = obtenerCarrito(email);
@@ -146,7 +139,8 @@ public class CarritoService {
                 comprobarProducto(linea.getProducto(), cantidad);
 
                 linea.setCantidad(cantidad);
-                return carrito;
+
+                return carritoRepository.save(carrito);
             }
         }
 
@@ -154,7 +148,7 @@ public class CarritoService {
                 HttpStatus.NOT_FOUND, "Producto no esta en el carrito");
     }
 
-    // Quitamos un producto del carrito
+    @Transactional
     public Carrito eliminar(String email, Long idProducto) {
 
         Carrito carrito = obtenerCarrito(email);
@@ -164,8 +158,11 @@ public class CarritoService {
             LineaCarrito linea = carrito.getLineas().get(i);
 
             if (linea.getProducto().getId().equals(idProducto)) {
+
                 carrito.getLineas().remove(i);
-                return carrito;
+                linea.setCarrito(null);
+
+                return carritoRepository.save(carrito);
             }
         }
 
@@ -173,16 +170,21 @@ public class CarritoService {
                 HttpStatus.NOT_FOUND, "Producto no esta en el carrito");
     }
 
-    // Vaciamos el carrito completo
+    @Transactional
     public Carrito vaciar(String email) {
 
         Carrito carrito = obtenerCarrito(email);
+
+        for (LineaCarrito linea : carrito.getLineas()) {
+            linea.setCarrito(null);
+        }
+
         carrito.getLineas().clear();
 
-        return carrito;
+        return carritoRepository.save(carrito);
     }
 
-    // Calculamos el subtotal de los productos
+    @Transactional
     public BigDecimal total(String email) {
 
         Carrito carrito = obtenerCarrito(email);
@@ -199,7 +201,7 @@ public class CarritoService {
         return subtotal;
     }
 
-    // Contamos todas las unidades del carrito
+    @Transactional
     public int numeroArticulos(String email) {
 
         Carrito carrito = obtenerCarrito(email);
@@ -212,7 +214,6 @@ public class CarritoService {
         return cantidad;
     }
 
-    // Calculamos los gastos de envio
     public BigDecimal gastosEnvio(String email) {
 
         BigDecimal subtotal = total(email);
@@ -228,7 +229,6 @@ public class CarritoService {
         return costeEnvio;
     }
 
-    // Calculamos cuanto falta para el envio gratis
     public BigDecimal faltaEnvioGratis(String email) {
 
         BigDecimal subtotal = total(email);
@@ -240,7 +240,7 @@ public class CarritoService {
         return envioGratisDesde.subtract(subtotal);
     }
 
-    // Avisamos si un producto esta retirado o no tiene stock
+    @Transactional
     public List<String> avisos(String email) {
 
         Carrito carrito = obtenerCarrito(email);
