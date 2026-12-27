@@ -2,7 +2,7 @@ package com.sydwear.tienda.controller;
 
 import com.sydwear.tienda.dto.*;
 import com.sydwear.tienda.service.ProductoService;
-
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -50,7 +50,7 @@ public class ProductoController {
     // Creamos un producto nuevo
     @PostMapping("/api/admin/productos")
     public ResponseEntity<ProductoDetalleDto> crear(
-            @RequestBody ProductoCrearDto dto) {
+            @Valid @RequestBody ProductoCrearDto dto) {
 
         return ResponseEntity.status(201).body(servicio.crear(dto));
     }
@@ -59,7 +59,7 @@ public class ProductoController {
     @PutMapping("/api/admin/productos/{id}")
     public ResponseEntity<ProductoDetalleDto> modificar(
             @PathVariable Long id,
-            @RequestBody ProductoCrearDto dto) {
+            @Valid @RequestBody ProductoCrearDto dto) {
 
         return ResponseEntity.ok(servicio.modificar(id, dto));
     }
