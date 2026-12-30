@@ -1,6 +1,6 @@
-
 package com.sydwear.tienda.controller;
 
+import jakarta.validation.Valid;
 import com.sydwear.tienda.dto.LoginDto;
 import com.sydwear.tienda.dto.RegistroDto;
 import com.sydwear.tienda.dto.TokenDto;
@@ -27,7 +27,7 @@ public class AuthController {
     // Registramos un cliente nuevo
     @PostMapping("/registro")
     @ResponseStatus(HttpStatus.CREATED)
-    public TokenDto registro(@RequestBody RegistroDto datos) {
+    public TokenDto registro(@Valid @RequestBody RegistroDto datos) {
 
         usuarioService.registrar(datos);
 
