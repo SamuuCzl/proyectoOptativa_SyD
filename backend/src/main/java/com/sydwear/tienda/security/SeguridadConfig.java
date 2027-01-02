@@ -32,8 +32,15 @@ public class SeguridadConfig {
                 )
         );
 
-        // Indicamos las rutas publicas y las protegidas
+        // Indicamos las rutas publicas y protegidas
         http.authorizeHttpRequests(permisos -> permisos
+
+                // Paginas y documentacion de Swagger
+                .requestMatchers(
+                        "/swagger-ui/**",
+                        "/swagger-ui.html",
+                        "/v3/api-docs/**"
+                ).permitAll()
 
                 // Dejamos que Spring muestre los errores
                 .requestMatchers("/error").permitAll()
