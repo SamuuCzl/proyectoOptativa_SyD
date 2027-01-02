@@ -3,9 +3,8 @@ package com.sydwear.tienda.service;
 import com.sydwear.tienda.dto.EstadisticasDto;
 import com.sydwear.tienda.dto.ProductoMasVendidoDto;
 import com.sydwear.tienda.model.EstadoPedido;
-import com.sydwear.tienda.model.LineaPedido;
-import com.sydwear.tienda.model.Pedido;
 import com.sydwear.tienda.repository.PedidoRepository;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,78 +25,23 @@ public class EstadisticasService {
     @Transactional(readOnly = true)
     public EstadisticasDto obtenerEstadisticas() {
 
-        List<Pedido> pedidos = pedidoRepository.findAll();
-
         EstadisticasDto estadisticas = new EstadisticasDto();
 
-        BigDecimal totalVentas = BigDecimal.ZERO;
-        long numeroPedidos = 0;
+        EstadoPedido cancelado = EstadoPedido.CANCELADO;
 
-        Map<String, Long> pedidosPorEstado = new HashMap<>();
-        Map<String, BigDecimal> ventasPorCategoria = new HashMap<>();
-        Map<Long, ProductoMasVendidoDto> productosVendidos = new HashMap<>();
+        // Total de ventas
+        BigDecimal totalVentas =
+                pedidoRepository.calcularTotalVentas(cancelado);
 
-        for (Pedido pedido : pedidos) {
-
-            String estado = pedido.getEstado().name();
-
-            pedidosPorEstado.put(
-                    estado,
-                    pedidosPorEstado.getOrDefault(estado, 0L) + 1
-            );
-
-            if (pedido.getEstado() == EstadoPedido.CANCELADO) {
-                continue;
-            }
-
-            numeroPedidos++;
-            totalVentas = totalVentas.add(pedido.getTotal());
-
-            for (LineaPedido linea : pedido.getLineas()) {
-
-                String categoria = linea.getProducto()
-                        .getCategoria().getNombre();
-
-                BigDecimal ventasCategoria =
-                        ventasPorCategoria.getOrDefault(
-                                categoria, BigDecimal.ZERO);
-
-                ventasPorCategoria.put(
-                        categoria,
-                        ventasCategoria.add(linea.getSubtotal())
-                );
-
-                Long productoId = linea.getProducto().getId();
-
-                if (!productosVendidos.containsKey(productoId)) {
-
-                    productosVendidos.put(
-                            productoId,
-                            new ProductoMasVendidoDto(
-                                    productoId,
-                                    linea.getNombreProducto(),
-                                    0,
-                                    BigDecimal.ZERO
-                            )
-                    );
-                }
-
-                ProductoMasVendidoDto producto =
-                        productosVendidos.get(productoId);
-
-                producto.setUnidadesVendidas(
-                        producto.getUnidadesVendidas()
-                                + linea.getCantidad()
-                );
-
-                producto.setTotalVentas(
-                        producto.getTotalVentas().add(
-                                linea.getSubtotal()
-                        )
-                );
-            }
+        if (totalVentas == null) {
+            totalVentas = BigDecimal.ZERO;
         }
 
+        // Numero de pedidos
+        long numeroPedidos =
+                pedidoRepository.contarPedidosValidos(cancelado);
+
+        // Ticket medio
         BigDecimal ticketMedio = BigDecimal.ZERO;
 
         if (numeroPedidos > 0) {
@@ -108,19 +52,57 @@ public class EstadisticasService {
             );
         }
 
-        List<ProductoMasVendidoDto> topProductos =
-                new ArrayList<>(productosVendidos.values());
+        // Pedidos agrupados por estado
+        Map<String, Long> pedidosPorEstado = new HashMap<>();
 
-        topProductos.sort(
-                (producto1, producto2) ->
-                        Long.compare(
-                                producto2.getUnidadesVendidas(),
-                                producto1.getUnidadesVendidas()
-                        )
-        );
+        List<Object[]> estados =
+                pedidoRepository.contarPedidosPorEstado();
 
-        if (topProductos.size() > 5) {
-            topProductos = topProductos.subList(0, 5);
+        for (Object[] fila : estados) {
+
+            EstadoPedido estado = (EstadoPedido) fila[0];
+            Long cantidad = (Long) fila[1];
+
+            pedidosPorEstado.put(estado.name(), cantidad);
+        }
+
+        // Ventas agrupadas por categoria
+        Map<String, BigDecimal> ventasPorCategoria = new HashMap<>();
+
+        List<Object[]> categorias =
+                pedidoRepository.calcularVentasPorCategoria(cancelado);
+
+        for (Object[] fila : categorias) {
+
+            String nombreCategoria = (String) fila[0];
+            BigDecimal ventas = (BigDecimal) fila[1];
+
+            ventasPorCategoria.put(nombreCategoria, ventas);
+        }
+
+        // Productos mas vendidos
+        List<ProductoMasVendidoDto> topProductos = new ArrayList<>();
+
+        List<Object[]> productos =
+                pedidoRepository.consultarProductosMasVendidos(cancelado);
+
+        for (Object[] fila : productos) {
+
+            Long productoId = (Long) fila[0];
+            String nombre = (String) fila[1];
+            long unidadesVendidas = ((Number) fila[2]).longValue();
+            BigDecimal ventas = (BigDecimal) fila[3];
+
+            topProductos.add(new ProductoMasVendidoDto(
+                    productoId,
+                    nombre,
+                    unidadesVendidas,
+                    ventas
+            ));
+
+            if (topProductos.size() == 5) {
+                break;
+            }
         }
 
         estadisticas.setTotalVentas(totalVentas);
